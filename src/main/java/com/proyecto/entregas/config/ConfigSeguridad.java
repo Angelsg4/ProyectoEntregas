@@ -57,9 +57,13 @@ public class ConfigSeguridad {
             )
 
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/api/auth/**").permitAll()
+            .requestMatchers("/api/auth/**").permitAll()
+
+            .requestMatchers("/api/repartidores/**")
+                .hasRole("ADMINISTRADOR")
+
                 .anyRequest().authenticated()
-            )
+                )
             .exceptionHandling(exceptions -> exceptions
     .authenticationEntryPoint((request, response, exception) -> {
         response.sendError(
