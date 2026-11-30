@@ -31,4 +31,8 @@ public class Pedido {
 
     @Column(name = "archivo_evidencia", length = 255)
     private String archivoEvidencia;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "cliente_id")
+    private Usuario cliente;
 }
