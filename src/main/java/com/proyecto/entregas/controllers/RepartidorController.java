@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import com.proyecto.entregas.dtos.CrearRepartidorDTO;
 
 import java.util.List;
 
@@ -28,9 +29,8 @@ public class RepartidorController {
     }
 
     @PostMapping
-    public ResponseEntity<RepartidorDTO> crear(
-        @Valid @RequestBody RepartidorDTO dto) {
-
+public ResponseEntity<RepartidorDTO> crear(
+        @Valid @RequestBody CrearRepartidorDTO dto) {
     return new ResponseEntity<>(
             repartidorService.crear(dto),
             HttpStatus.CREATED

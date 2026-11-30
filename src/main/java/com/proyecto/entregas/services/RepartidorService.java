@@ -6,6 +6,10 @@ import com.proyecto.entregas.repositories.RepositorioRepartidor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import com.proyecto.entregas.excepciones.RecursoNoEncontradoExcepcion;
+import com.proyecto.entregas.dtos.CrearRepartidorDTO;
+import com.proyecto.entregas.enums.Rol;
+import com.proyecto.entregas.models.Usuario;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -15,6 +19,8 @@ public class RepartidorService {
 
     @Autowired
     private RepositorioRepartidor repartidorRepository;
+    @Autowired
+        private UsuarioService usuarioService;
 
     public List<RepartidorDTO> obtenerTodos() {
         return repartidorRepository.findAll().stream()
@@ -32,15 +38,24 @@ public class RepartidorService {
     return convertirADTO(repartidor);
 }
 
-    public RepartidorDTO crear(RepartidorDTO dto) {
-        Repartidor repartidor = new Repartidor();
-        repartidor.setNombre(dto.getNombre());
-        repartidor.setTelefono(dto.getTelefono());
-        repartidor.setVehiculo(dto.getVehiculo());
+   @Transactional
+public RepartidorDTO crear(CrearRepartidorDTO dto) {
+    Usuario usuario = usuarioService.crearCuenta(
+            dto.nombre(),
+            dto.correo(),
+            dto.contrasena(),
+            Rol.REPARTIDOR
+    );
 
-        Repartidor guardado = repartidorRepository.save(repartidor);
-        return convertirADTO(guardado);
-    }
+    Repartidor repartidor = new Repartidor();
+    repartidor.setUsuario(usuario);
+    repartidor.setNombre(usuario.getNombre());
+    repartidor.setTelefono(dto.telefono());
+    repartidor.setVehiculo(dto.vehiculo());
+
+    Repartidor guardado = repartidorRepository.save(repartidor);
+    return convertirADTO(guardado);
+}
 
     public RepartidorDTO actualizar(Long id, RepartidorDTO dto) {
 

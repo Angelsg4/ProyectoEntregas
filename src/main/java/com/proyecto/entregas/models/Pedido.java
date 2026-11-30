@@ -28,4 +28,7 @@ public class Pedido {
     @ManyToOne
     @JoinColumn(name = "repartidor_id")
     private Repartidor repartidor;
+
+    @Column(name = "archivo_evidencia", length = 255)
+    private String archivoEvidencia;
 }

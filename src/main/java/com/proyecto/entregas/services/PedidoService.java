@@ -1,45 +1,55 @@
 package com.proyecto.entregas.services;
 
-import com.proyecto.entregas.dtos.*;
+import com.proyecto.entregas.dtos.ActualizarEstadoPedidoDTO;
+import com.proyecto.entregas.dtos.CrearPedidoDTO;
+import com.proyecto.entregas.dtos.DireccionDTO;
+import com.proyecto.entregas.dtos.PedidoResponseDTO;
+import com.proyecto.entregas.dtos.RepartidorDTO;
 import com.proyecto.entregas.enums.EstadoPedido;
-import com.proyecto.entregas.models.Direccion;
+import com.proyecto.entregas.excepciones.RecursoNoEncontradoExcepcion;
 import com.proyecto.entregas.models.Pedido;
 import com.proyecto.entregas.models.Repartidor;
 import com.proyecto.entregas.repositories.RepositorioPedido;
 import com.proyecto.entregas.repositories.RepositorioRepartidor;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
-import com.proyecto.entregas.excepciones.RecursoNoEncontradoExcepcion;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.UUID;
 
 import java.util.List;
-import java.util.stream.Collectors;
 
 @Service
 public class PedidoService {
 
-    @Autowired
-    private RepositorioPedido pedidoRepository;
+    private final RepositorioPedido pedidoRepository;
+    private final RepositorioRepartidor repartidorRepository;
+    private final DireccionService direccionService;
 
-    @Autowired
-    private RepositorioRepartidor repartidorRepository;
-
-    @Autowired
-    private DireccionService direccionService;
+    public PedidoService(
+            RepositorioPedido pedidoRepository,
+            RepositorioRepartidor repartidorRepository,
+            DireccionService direccionService) {
+        this.pedidoRepository = pedidoRepository;
+        this.repartidorRepository = repartidorRepository;
+        this.direccionService = direccionService;
+    }
 
     public List<PedidoResponseDTO> obtenerTodos() {
         return pedidoRepository.findAll().stream()
                 .map(this::convertirAResponseDTO)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     public PedidoResponseDTO obtenerPorId(Long id) {
-    Pedido pedido = pedidoRepository.findById(id)
-            .orElseThrow(() -> new RecursoNoEncontradoExcepcion(
-                    "Pedido no encontrado con ID: " + id
-            ));
-
-    return convertirAResponseDTO(pedido);
-}
+        return convertirAResponseDTO(buscarPedido(id));
+    }
 
     public PedidoResponseDTO crear(CrearPedidoDTO dto) {
         Pedido pedido = new Pedido();
@@ -47,63 +57,186 @@ public class PedidoService {
         pedido.setEstado(EstadoPedido.ASIGNADO);
 
         if (dto.getDestino() != null) {
-            Direccion direccion = direccionService.convertirAEntidad(dto.getDestino());
-            pedido.setDestino(direccion);
+            pedido.setDestino(
+                    direccionService.convertirAEntidad(dto.getDestino()));
         }
 
         if (dto.getRepartidorId() != null) {
-            Repartidor repartidor = repartidorRepository.findById(dto.getRepartidorId())
-                    .orElseThrow(() -> new RecursoNoEncontradoExcepcion(
-        "Repartidor no encontrado con ID: " + dto.getRepartidorId()
-));
+            buscarRepartidor(dto.getRepartidorId());
         }
 
-        Pedido guardado = pedidoRepository.save(pedido);
-        return convertirAResponseDTO(guardado);
+        return convertirAResponseDTO(pedidoRepository.save(pedido));
     }
 
-    public PedidoResponseDTO actualizarEstado(Long id, ActualizarEstadoPedidoDTO dto) {
-        Pedido pedido = pedidoRepository.findById(id)
-                .orElseThrow(() -> new RecursoNoEncontradoExcepcion("Pedido no encontrado con ID: " + id));
+    public PedidoResponseDTO actualizarEstado(
+            Long id,
+            ActualizarEstadoPedidoDTO dto,
+            Authentication autenticacion) {
+        boolean esAdministrador = tieneRol(autenticacion, "ROLE_ADMINISTRADOR");
+        boolean esRepartidor = tieneRol(autenticacion, "ROLE_REPARTIDOR");
+
+        if (!esAdministrador && (!esRepartidor || dto.getRepartidorId() != null)) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "No tienes permiso para realizar este cambio en el pedido");
+        }
+
+        Pedido pedido = buscarPedido(id);
+
+        if (!esAdministrador) {
+            Repartidor asignado = pedido.getRepartidor();
+
+            if (asignado == null
+                    || asignado.getUsuario() == null
+                    || !asignado.getUsuario().getCorreo().equals(autenticacion.getName())) {
+                throw new ResponseStatusException(
+                        HttpStatus.FORBIDDEN,
+                        "El pedido no está asignado a tu cuenta");
+            }
+        }
+        if (dto.getNuevoEstado() == EstadoPedido.ENTREGADO
+        && pedido.getEstado() != EstadoPedido.ENTREGADO
+        && (pedido.getArchivoEvidencia() == null
+                || pedido.getArchivoEvidencia().isBlank())) {
+    throw new ResponseStatusException(
+            HttpStatus.CONFLICT,
+            "Debes subir una foto de evidencia antes de marcar el pedido como entregado"
+    );
+}
 
         if (dto.getNuevoEstado() != null) {
             pedido.setEstado(dto.getNuevoEstado());
         }
 
         if (dto.getRepartidorId() != null) {
-            Repartidor repartidor = repartidorRepository.findById(dto.getRepartidorId())
-                    .orElseThrow(() -> new RecursoNoEncontradoExcepcion("Repartidor no encontrado con ID: " + dto.getRepartidorId()));
-            pedido.setRepartidor(repartidor);
+            pedido.setRepartidor(buscarRepartidor(dto.getRepartidorId()));
         }
 
-        Pedido actualizado = pedidoRepository.save(pedido);
-        return convertirAResponseDTO(actualizado);
+        return convertirAResponseDTO(pedidoRepository.save(pedido));
     }
 
-    public void eliminar(Long id) {
-    Pedido pedido = pedidoRepository.findById(id)
-            .orElseThrow(() -> new RecursoNoEncontradoExcepcion(
-                    "Pedido no encontrado con ID: " + id
-            ));
+    public void guardarEvidencia(
+        Long id, MultipartFile foto, Authentication autenticacion) {
+    if (!tieneRol(autenticacion, "ROLE_REPARTIDOR")) {
+        throw new ResponseStatusException(
+                HttpStatus.FORBIDDEN, "Solo un repartidor puede subir evidencia");
+    }
 
-    pedidoRepository.delete(pedido);
+    Pedido pedido = buscarPedido(id);
+    Repartidor asignado = pedido.getRepartidor();
+
+    if (asignado == null
+            || asignado.getUsuario() == null
+            || !asignado.getUsuario().getCorreo().equals(autenticacion.getName())) {
+        throw new ResponseStatusException(
+                HttpStatus.FORBIDDEN, "El pedido no está asignado a tu cuenta");
+    }
+
+    if (pedido.getEstado() != EstadoPedido.RECOGIDO) {
+        throw new ResponseStatusException(
+                HttpStatus.CONFLICT, "El pedido debe estar en estado RECOGIDO");
+    }
+
+    if (pedido.getArchivoEvidencia() != null) {
+        throw new ResponseStatusException(
+                HttpStatus.CONFLICT, "El pedido ya tiene una evidencia");
+    }
+
+    if (foto.isEmpty()) {
+        throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST, "Selecciona una foto");
+    }
+
+    Path carpeta = Path.of("uploads", "evidencias");
+    Path destino = null;
+
+    try (InputStream entrada = foto.getInputStream()) {
+        byte[] cabecera = entrada.readNBytes(8);
+        String extension;
+
+        if (cabecera.length >= 3
+                && (cabecera[0] & 0xFF) == 0xFF
+                && (cabecera[1] & 0xFF) == 0xD8
+                && (cabecera[2] & 0xFF) == 0xFF) {
+            extension = ".jpg";
+        } else if (java.util.Arrays.equals(cabecera, new byte[] {
+                (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A
+        })) {
+            extension = ".png";
+        } else {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "La foto debe ser JPEG o PNG");
+        }
+
+        String nombre = "pedido-" + id + "-" + UUID.randomUUID() + extension;
+        Files.createDirectories(carpeta);
+        destino = carpeta.resolve(nombre);
+
+        try (var salida = Files.newOutputStream(
+                destino, java.nio.file.StandardOpenOption.CREATE_NEW)) {
+            salida.write(cabecera);
+            entrada.transferTo(salida);
+        }
+
+        pedido.setArchivoEvidencia(nombre);
+        pedidoRepository.save(pedido);
+    } catch (IOException | RuntimeException error) {
+        if (destino != null) {
+            try {
+                Files.deleteIfExists(destino);
+            } catch (IOException errorLimpieza) {
+                error.addSuppressed(errorLimpieza);
+            }
+        }
+
+        if (error instanceof RuntimeException errorAplicacion) {
+            throw errorAplicacion;
+        }
+
+        throw new ResponseStatusException(
+                HttpStatus.INTERNAL_SERVER_ERROR, "No se pudo guardar la foto", error);
+    }
+}
+
+    public void eliminar(Long id) {
+        pedidoRepository.delete(buscarPedido(id));
+    }
+
+    private Pedido buscarPedido(Long id) {
+        return pedidoRepository.findById(id)
+                .orElseThrow(() -> new RecursoNoEncontradoExcepcion(
+                        "Pedido no encontrado con ID: " + id));
+    }
+
+    private Repartidor buscarRepartidor(Long id) {
+        return repartidorRepository.findById(id)
+                .orElseThrow(() -> new RecursoNoEncontradoExcepcion(
+                        "Repartidor no encontrado con ID: " + id));
+    }
+
+    private boolean tieneRol(Authentication autenticacion, String rol) {
+        return autenticacion != null
+                && autenticacion.isAuthenticated()
+                && autenticacion.getAuthorities().stream()
+                        .anyMatch(autoridad -> rol.equals(autoridad.getAuthority()));
     }
 
     private PedidoResponseDTO convertirAResponseDTO(Pedido pedido) {
         DireccionDTO direccionDTO = null;
 
         if (pedido.getDestino() != null) {
-        direccionDTO = direccionService.convertirADTO(pedido.getDestino());
+            direccionDTO = direccionService.convertirADTO(pedido.getDestino());
         }
-        
+
         RepartidorDTO repartidorDTO = null;
-        if (pedido.getRepartidor() != null) {
+        Repartidor repartidor = pedido.getRepartidor();
+
+        if (repartidor != null) {
             repartidorDTO = new RepartidorDTO(
-                    pedido.getRepartidor().getId(),
-                    pedido.getRepartidor().getNombre(),
-                    pedido.getRepartidor().getTelefono(),
-                    pedido.getRepartidor().getVehiculo()
-            );
+                    repartidor.getId(),
+                    repartidor.getNombre(),
+                    repartidor.getTelefono(),
+                    repartidor.getVehiculo());
         }
 
         return new PedidoResponseDTO(
@@ -111,7 +244,6 @@ public class PedidoService {
                 pedido.getDescripcion(),
                 pedido.getEstado(),
                 direccionDTO,
-                repartidorDTO
-        );
+                repartidorDTO);
     }
 }

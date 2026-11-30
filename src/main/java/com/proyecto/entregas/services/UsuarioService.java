@@ -32,34 +32,36 @@ public class UsuarioService {
     }
 
     @Transactional
-    public UsuarioResponseDTO registrarCliente(
-            RegistroUsuarioDTO dto) {
+public UsuarioResponseDTO registrarCliente(RegistroUsuarioDTO dto) {
+    Usuario usuario = crearCuenta(
+            dto.getNombre(),
+            dto.getCorreo(),
+            dto.getContrasena(),
+            Rol.CLIENTE
+    );
 
-        String correo = dto.getCorreo().trim()
-                .toLowerCase(java.util.Locale.ROOT);
+    return convertirADTO(usuario);
+}
 
-        if (repositorioUsuario.existsByCorreo(correo)) {
-            throw new ResponseStatusException(
+Usuario crearCuenta(String nombre, String correo, String contrasena, Rol rol) {
+    String correoNormalizado = correo.trim()
+            .toLowerCase(java.util.Locale.ROOT);
+
+    if (repositorioUsuario.existsByCorreo(correoNormalizado)) {
+        throw new ResponseStatusException(
                 HttpStatus.CONFLICT,
                 "El correo ya está registrado"
-            );
-        }
-
-        Usuario usuario = new Usuario();
-
-        usuario.setNombre(dto.getNombre().trim());
-        usuario.setCorreo(correo);
-
-        usuario.setContrasena(
-            passwordEncoder.encode(dto.getContrasena())
         );
-
-        usuario.setRol(Rol.CLIENTE);
-
-        Usuario guardado = repositorioUsuario.save(usuario);
-
-        return convertirADTO(guardado);
     }
+
+    Usuario usuario = new Usuario();
+    usuario.setNombre(nombre.trim());
+    usuario.setCorreo(correoNormalizado);
+    usuario.setContrasena(passwordEncoder.encode(contrasena));
+    usuario.setRol(rol);
+
+    return repositorioUsuario.save(usuario);
+}
 
     private UsuarioResponseDTO convertirADTO(Usuario usuario) {
 

@@ -7,6 +7,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import jakarta.validation.Valid;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
@@ -37,9 +39,20 @@ public class PedidoController {
 
     @PatchMapping("/{id}/estado")
     public ResponseEntity<PedidoResponseDTO> actualizarEstado(
-            @PathVariable Long id,
-            @RequestBody ActualizarEstadoPedidoDTO dto) {
-        return ResponseEntity.ok(pedidoService.actualizarEstado(id, dto));
+        @PathVariable Long id,
+        @Valid @RequestBody ActualizarEstadoPedidoDTO dto,
+        Authentication autenticacion) {
+    return ResponseEntity.ok(
+            pedidoService.actualizarEstado(id, dto, autenticacion)
+    );
+    }
+    @PostMapping(value = "/{id}/evidencia", consumes = "multipart/form-data")
+    public ResponseEntity<Void> subirEvidencia(
+        @PathVariable Long id,
+        @RequestParam("foto") MultipartFile foto,
+        Authentication autenticacion) {
+    pedidoService.guardarEvidencia(id, foto, autenticacion);
+    return ResponseEntity.noContent().build();
     }
 
     @DeleteMapping("/{id}")
