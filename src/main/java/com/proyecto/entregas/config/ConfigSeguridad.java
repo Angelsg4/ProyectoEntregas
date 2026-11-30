@@ -63,7 +63,8 @@ public class ConfigSeguridad {
 
             .requestMatchers("/api/repartidores/**")
                 .hasRole("ADMINISTRADOR")
-
+            .requestMatchers("/api/pedidos/reporte/pdf")
+            .hasRole("ADMINISTRADOR")
                 .anyRequest().authenticated()
                 )
             .exceptionHandling(exceptions -> exceptions
