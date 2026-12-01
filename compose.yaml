@@ -1,6 +1,8 @@
 services:
   mysql:
     image: mysql:8.0
+    ports:
+      - "127.0.0.1:3307:3306"
     environment:
       MYSQL_DATABASE: entregas360
       MYSQL_USER: ${DB_USERNAME:?Define DB_USERNAME en .env}
@@ -35,7 +37,6 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Define ADMIN_PASSWORD en .env}
       SPRING_MAIL_USERNAME: ${SPRING_MAIL_USERNAME:?Define SPRING_MAIL_USERNAME en .env}
       SPRING_MAIL_PASSWORD: ${SPRING_MAIL_PASSWORD:?Define SPRING_MAIL_PASSWORD en .env}
-
 
 volumes:
   mysql_data:
