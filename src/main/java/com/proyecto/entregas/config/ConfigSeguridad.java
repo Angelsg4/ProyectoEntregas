@@ -5,6 +5,7 @@ import com.proyecto.entregas.security.JwtAuthenticationFilter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.http.HttpMethod;
 
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -59,6 +60,7 @@ public class ConfigSeguridad {
 
             .authorizeHttpRequests(auth -> auth
             .requestMatchers("/api/auth/**").permitAll()
+            .requestMatchers(HttpMethod.GET, "/", "/index.html").permitAll()
             .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
 
             .requestMatchers("/api/repartidores/**")

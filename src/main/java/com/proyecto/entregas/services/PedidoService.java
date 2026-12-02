@@ -12,13 +12,13 @@ import com.proyecto.entregas.models.Repartidor;
 import com.proyecto.entregas.repositories.RepositorioPedido;
 import com.proyecto.entregas.repositories.RepositorioRepartidor;
 import com.proyecto.entregas.repositories.RepositorioUsuario;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
-import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -39,16 +39,16 @@ public class PedidoService {
     private final ApplicationEventPublisher eventos;
 
     public PedidoService(
-        RepositorioPedido pedidoRepository,
-        RepositorioRepartidor repartidorRepository,
-        DireccionService direccionService,
-        RepositorioUsuario usuarioRepository,
-        ApplicationEventPublisher eventos) {
-    this.pedidoRepository = pedidoRepository;
-    this.repartidorRepository = repartidorRepository;
-    this.direccionService = direccionService;
-    this.usuarioRepository = usuarioRepository;
-    this.eventos = eventos;
+            RepositorioPedido pedidoRepository,
+            RepositorioRepartidor repartidorRepository,
+            DireccionService direccionService,
+            RepositorioUsuario usuarioRepository,
+            ApplicationEventPublisher eventos) {
+        this.pedidoRepository = pedidoRepository;
+        this.repartidorRepository = repartidorRepository;
+        this.direccionService = direccionService;
+        this.usuarioRepository = usuarioRepository;
+        this.eventos = eventos;
     }
 
     public List<PedidoResponseDTO> obtenerTodos() {
@@ -64,12 +64,13 @@ public class PedidoService {
     public PedidoResponseDTO crear(CrearPedidoDTO dto, Authentication autenticacion) {
         Pedido pedido = new Pedido();
         pedido.setDescripcion(dto.getDescripcion());
-        pedido.setEstado(EstadoPedido.ASIGNADO);
+        pedido.setEstado(EstadoPedido.PENDIENTE);
 
         if (tieneRol(autenticacion, "ROLE_CLIENTE")) {
             pedido.setCliente(usuarioRepository.findByCorreo(autenticacion.getName())
                     .orElseThrow(() -> new ResponseStatusException(
-                            HttpStatus.UNAUTHORIZED, "La cuenta autenticada no existe")));
+                            HttpStatus.UNAUTHORIZED,
+                            "La cuenta autenticada no existe")));
         }
 
         if (dto.getDestino() != null) {
@@ -84,59 +85,73 @@ public class PedidoService {
     }
 
     @Transactional
-public PedidoResponseDTO actualizarEstado(
-        Long id,
-        ActualizarEstadoPedidoDTO dto,
-        Authentication autenticacion) {
-    boolean esAdministrador = tieneRol(autenticacion, "ROLE_ADMINISTRADOR");
-    boolean esRepartidor = tieneRol(autenticacion, "ROLE_REPARTIDOR");
+    public PedidoResponseDTO actualizarEstado(
+            Long id,
+            ActualizarEstadoPedidoDTO dto,
+            Authentication autenticacion) {
+        boolean esAdministrador = tieneRol(autenticacion, "ROLE_ADMINISTRADOR");
+        boolean esRepartidor = tieneRol(autenticacion, "ROLE_REPARTIDOR");
 
-    if (!esAdministrador && (!esRepartidor || dto.getRepartidorId() != null)) {
-        throw new ResponseStatusException(
-                HttpStatus.FORBIDDEN,
-                "No tienes permiso para realizar este cambio en el pedido");
-    }
-
-    Pedido pedido = buscarPedido(id);
-
-    if (!esAdministrador) {
-        Repartidor asignado = pedido.getRepartidor();
-
-        if (asignado == null
-                || asignado.getUsuario() == null
-                || !asignado.getUsuario().getCorreo().equals(autenticacion.getName())) {
+        if (!esAdministrador && (!esRepartidor || dto.getRepartidorId() != null)) {
             throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN, "El pedido no está asignado a tu cuenta");
+                    HttpStatus.FORBIDDEN,
+                    "No tienes permiso para realizar este cambio en el pedido");
         }
+
+        Pedido pedido = buscarPedido(id);
+
+        if (!esAdministrador) {
+            Repartidor asignado = pedido.getRepartidor();
+
+            if (asignado == null
+                    || asignado.getUsuario() == null
+                    || !asignado.getUsuario().getCorreo().equals(autenticacion.getName())) {
+                throw new ResponseStatusException(
+                        HttpStatus.FORBIDDEN,
+                        "El pedido no está asignado a tu cuenta");
+            }
+        }
+
+        boolean pasaAEntregado = dto.getNuevoEstado() == EstadoPedido.ENTREGADO
+                && pedido.getEstado() != EstadoPedido.ENTREGADO;
+
+        if (pasaAEntregado && (pedido.getArchivoEvidencia() == null
+                || pedido.getArchivoEvidencia().isBlank())) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Debes subir una foto de evidencia antes de marcar el pedido como entregado");
+        }
+
+        if (dto.getRepartidorId() != null) {
+            pedido.setRepartidor(buscarRepartidor(dto.getRepartidorId()));
+        }
+
+        EstadoPedido nuevoEstado = dto.getNuevoEstado();
+
+        if (nuevoEstado == null && pedido.getEstado() == EstadoPedido.PENDIENTE
+                && pedido.getRepartidor() != null) {
+            nuevoEstado = EstadoPedido.ASIGNADO;
+        }
+
+        if (nuevoEstado == EstadoPedido.ASIGNADO && pedido.getRepartidor() == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Selecciona un repartidor para asignar el pedido");
+        }
+
+        if (nuevoEstado != null) {
+            pedido.setEstado(nuevoEstado);
+        }
+
+        Pedido guardado = pedidoRepository.save(pedido);
+
+        if (pasaAEntregado && guardado.getCliente() != null) {
+            eventos.publishEvent(new PedidoEntregado(
+                    guardado.getId(), guardado.getCliente().getCorreo()));
+        }
+
+        return convertirAResponseDTO(guardado);
     }
-
-    boolean pasaAEntregado = dto.getNuevoEstado() == EstadoPedido.ENTREGADO
-            && pedido.getEstado() != EstadoPedido.ENTREGADO;
-
-    if (pasaAEntregado && (pedido.getArchivoEvidencia() == null
-            || pedido.getArchivoEvidencia().isBlank())) {
-        throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
-                "Debes subir una foto de evidencia antes de marcar el pedido como entregado");
-    }
-
-    if (dto.getNuevoEstado() != null) {
-        pedido.setEstado(dto.getNuevoEstado());
-    }
-
-    if (dto.getRepartidorId() != null) {
-        pedido.setRepartidor(buscarRepartidor(dto.getRepartidorId()));
-    }
-
-    Pedido guardado = pedidoRepository.save(pedido);
-
-    if (pasaAEntregado && guardado.getCliente() != null) {
-        eventos.publishEvent(new PedidoEntregado(
-                guardado.getId(), guardado.getCliente().getCorreo()));
-    }
-
-    return convertirAResponseDTO(guardado);
-}
 
     public void guardarEvidencia(Long id, MultipartFile foto, Authentication autenticacion) {
         if (!tieneRol(autenticacion, "ROLE_REPARTIDOR")) {
