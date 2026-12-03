@@ -21,6 +21,83 @@ El sistema envía notificaciones por correo durante el proceso y permite generar
 
 
 
+## Cómo ejecutar el proyecto
+
+Entregas se ejecuta localmente con Docker Compose, que levanta la aplicación y la base de datos MySQL.
+
+### Requisitos
+
+- JDK 17 para compilar la aplicación.
+- Docker con Docker Compose. En Windows, inicia Docker Desktop antes de continuar.
+
+### 1. Descargar el proyecto
+
+```bash
+git clone https://github.com/Angelsg4/ProyectoEntregas.git
+cd ProyectoEntregas
+```
+
+Si ya descargaste el proyecto, abre una terminal en la carpeta que contiene `compose.yaml` y `gradlew.bat`.
+
+### 2. Configurar el archivo `.env`
+
+Crea un archivo llamado `.env` en la misma carpeta que `compose.yaml`. Usa estas variables y crea tus propias variables.
+
+```dotenv
+DB_USERNAME=
+DB_PASSWORD=
+MYSQL_ROOT_PASSWORD=
+JWT_SECRET=
+ADMIN_EMAIL=
+ADMIN_PASSWORD=
+SPRING_MAIL_USERNAME=
+SPRING_MAIL_PASSWORD=
+```
+
+Para probar el envío de notificaciones, usa tu cuenta de Gmail y su contraseña de aplicación en las variables de correo. Mantén el `.env` con tus credenciales fuera de Git.
+
+### 3. Compilar la aplicación
+
+En Windows, desde PowerShell:
+
+```powershell
+.\gradlew.bat bootJar
+```
+
+En Linux:
+
+```bash
+chmod +x gradlew
+./gradlew bootJar
+```
+
+El comando genera `build/libs/entregas-0.0.1-SNAPSHOT.jar`, que Docker usa para construir la imagen.
+
+### 4. Iniciar los contenedores
+
+```bash
+docker compose up -d --build
+docker compose ps
+```
+
+Cuando la aplicación esté lista, abre [http://localhost:8080](http://localhost:8080). Puedes iniciar sesión como administrador con el correo y la contraseña definidos en `ADMIN_EMAIL` y `ADMIN_PASSWORD` si es la primera vez que inicializas la base de datos.
+
+Si la página todavía no abre, revisa el arranque de la aplicación con `docker compose logs -f app`.
+
+
+
+## Pruebas con Postman
+
+1. Levanta Entregas con Docker Compose siguiendo los pasos de la sección anterior.
+
+2. Importa en Postman la [colección de Entregas](postman/Pruebas de entregas.postman_collection.json).
+
+3. Configura `baseUrl` con el valor `http://localhost:8080` y completa las variables de credenciales que utiliza la colección con tus cuentas de prueba.
+
+4. Abre la colección, selecciona **Run** y ejecuta las solicitudes en el orden guardado. Revisa los resultados de las pruebas en el Runner.
+
+
+
 ## Pruebas de carga con k6
 
 El script simula a un cliente autenticado que consulta su lista de pedidos
@@ -31,7 +108,6 @@ y abre el detalle de uno de ellos.
 | `GET /api/pedidos` | La API devuelve HTTP `200`. |
 | `GET /api/pedidos/{id}` | La API devuelve HTTP `200` y el ID de la respuesta coincide con el solicitado. |
 
-La prueba exige que el 100 % de las comprobaciones se cumpla.
 
 ### Resultados
 
@@ -50,7 +126,7 @@ el 95 % de las solicitudes tardó 201.06 ms o menos.
 
 ### Cómo ejecutar la prueba
 
-Con Entregas360 corriendo en Docker y k6 instalado, inicia sesión como cliente
+Con el proyecto corriendo en Docker y k6 instalado, inicia sesión como cliente
 en Postman. Obtén el JWT y elige un ID de pedido de la respuesta de
 `GET /api/pedidos` de ese mismo cliente.
 
