@@ -1,3 +1,26 @@
+# Proyecto
+## Introducción
+
+Esta es una aplicación web para gestionar pedidos de paquetería desde su registro hasta la entrega. El cliente crea un pedido y consulta su estado, el administrador asigna un repartidor, imprime reportes y puede verificar las evidencias que entrega el repartidor, y el repartidor actualiza el estado del envío y adjunta una fotografía como evidencia de entrega.
+
+El sistema envía notificaciones por correo durante el proceso y permite generar un reporte PDF del pedido. La aplicación está desarrollada con Java y Spring Boot, usa MySQL y se ejecuta localmente con Docker Compose.
+
+## Diagramas
+
+### Entidad–relación
+
+![Modelo de datos de Entregas](fotos/diagrama2.png)
+
+### Secuencia del pedido
+
+![Flujo de un pedido desde su registro hasta la entrega](fotos/diagrama1.png)
+
+### Arquitectura y despliegue local
+
+![Arquitectura de Entregas con Docker Compose](fotos/diagrama3.png)
+
+
+
 ## Pruebas de carga con k6
 
 El script simula a un cliente autenticado que consulta su lista de pedidos
