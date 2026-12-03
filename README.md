@@ -1,17 +1,54 @@
 ## Pruebas de carga con k6
 
-Se probó la consulta autenticada `GET /api/pedidos` con 5 usuarios
-virtuales durante 15 segundos. Las 70 solicitudes devolvieron HTTP 200,
-con 0 % de fallos HTTP y un p95 de 232.17 ms.
+El script simula a un cliente autenticado que consulta su lista de pedidos
+y abre el detalle de uno de ellos.
 
-- [Script de la prueba](k6/pedidos-cliente.js)
-- [Reporte HTML de la ejecución](k6/reporte-pedidos-cliente.html)
+| Operación | Comprobación |
+|---|---|
+| `GET /api/pedidos` | La API devuelve HTTP `200`. |
+| `GET /api/pedidos/{id}` | La API devuelve HTTP `200` y el ID de la respuesta coincide con el solicitado. |
 
-Para repetir la prueba, levanta Entregas360 con Docker, inicia sesión
-como cliente y configura el JWT en la variable de entorno
-`K6_CLIENT_TOKEN`. Desde la raíz del proyecto, ejecuta:
+La prueba exige que el 100 % de las comprobaciones se cumpla.
+
+### Resultados
+
+La corrida se realizó con **5 usuarios virtuales durante 15 segundos**.
+
+| Métrica | Resultado |
+|---|---:|
+| Solicitudes HTTP | 130 |
+| Fallos HTTP | 0 % |
+| Comprobaciones exitosas | 100 % |
+| Tiempo promedio por solicitud | 88.18 ms |
+| Percentil 95 (`p95`) | 201.06 ms |
+
+Los tiempos incluyen las solicitudes de listado y de detalle. Aproximadamente
+el 95 % de las solicitudes tardó 201.06 ms o menos.
+
+### Cómo ejecutar la prueba
+
+Con Entregas360 corriendo en Docker y k6 instalado, inicia sesión como cliente
+en Postman. Obtén el JWT y elige un ID de pedido de la respuesta de
+`GET /api/pedidos` de ese mismo cliente.
+
+Desde la raíz del proyecto, ejecuta este bloque en PowerShell. Cuando se te
+pida el JWT, pega solo el token, sin el prefijo `Bearer`.
 
 ```powershell
-k6 run --vus 5 --duration 15s .\k6\pedidos-cliente.js
+$env:K6_PEDIDO_ID = Read-Host "ID del pedido del cliente"
+$jwtSeguro = Read-Host "JWT del cliente" -AsSecureString
+$env:K6_CLIENT_TOKEN = [pscredential]::new('cliente', $jwtSeguro).GetNetworkCredential().Password
 
+try {
+    k6 run --vus 5 --duration 15s .\k6\pedidos-cliente.js
+} finally {
+    Remove-Item Env:K6_CLIENT_TOKEN, Env:K6_PEDIDO_ID
+    Remove-Variable jwtSeguro
+}
+```
 
+El reporte se genera en `k6/reporte-pedidos-cliente.html`. Para verlo como
+página, abre el archivo en tu navegador.
+
+- [Script de la prueba de k6](k6/pedidos-cliente.js)
+- [Reporte HTML de la ejecución](k6/reporte-pedidos-cliente.html)
