@@ -863,6 +863,35 @@
                         <p id="mensaje-asignacion" class="mensaje" role="status"></p>
                     </section>
 
+                    <section id="crear-repartidor" class="tarjeta" hidden>
+                        <h2 tabindex="-1">Nuevo repartidor</h2>
+                        <form id="nuevo-repartidor" class="formulario">
+                            <div class="campo">
+                                <label for="repartidor-nombre">Nombre</label>
+                                <input id="repartidor-nombre" name="nombre" maxlength="100" required>
+                            </div>
+                            <div class="campo">
+                                <label for="repartidor-telefono">Teléfono</label>
+                                <input id="repartidor-telefono" name="telefono" type="tel" required>
+                            </div>
+                            <div class="campo">
+                                <label for="repartidor-vehiculo">Vehículo</label>
+                                <input id="repartidor-vehiculo" name="vehiculo" required>
+                            </div>
+                            <div class="campo">
+                                <label for="repartidor-correo">Correo</label>
+                                <input id="repartidor-correo" name="correo" type="email" maxlength="255" required>
+                            </div>
+                            <div class="campo">
+                                <label for="repartidor-contrasena">Contraseña (mínimo 8 caracteres)</label>
+                                <input id="repartidor-contrasena" name="contrasena" type="password"
+                                       autocomplete="new-password" minlength="8" required>
+                            </div>
+                            <button type="submit">Crear repartidor</button>
+                            <p id="mensaje-nuevo-repartidor" class="mensaje" role="status"></p>
+                        </form>
+                    </section>
+
                     <section id="evidencias" class="tarjeta" hidden>
                         <h2 tabindex="-1">Evidencias</h2>
                         <p id="mensaje-tabla-evidencias" class="mensaje" role="status"></p>
@@ -913,6 +942,7 @@
         const elemento = id => document.getElementById(id);
         const login = elemento("login");
         const nuevoPedido = elemento("nuevo-pedido");
+        const nuevoRepartidor = elemento("nuevo-repartidor");
         const asignarPedido = elemento("asignar-pedido");
         const selectPedido = elemento("pedido-pendiente");
         const selectRepartidor = elemento("repartidor");
@@ -930,6 +960,7 @@
                 titulo: "Panel de administración",
                 vistas: [
                     { id: "asignaciones", etiqueta: "Asignar pedidos", cargar: cargarAdmin },
+                    { id: "crear-repartidor", etiqueta: "Nuevo repartidor" },
                     { id: "evidencias", etiqueta: "Evidencias", cargar: cargarEvidencias },
                     { id: "reporte", etiqueta: "Reporte PDF" }
                 ]
@@ -1482,6 +1513,48 @@
             }
         });
 
+        nuevoRepartidor.addEventListener("submit", async evento => {
+            evento.preventDefault();
+            const actual = sesion;
+            const boton = nuevoRepartidor.querySelector("button");
+
+            if (actual?.usuario.rol !== "ADMINISTRADOR" || boton.disabled) return;
+
+            const campos = new FormData(nuevoRepartidor);
+            const datos = {
+                nombre: campos.get("nombre").trim(),
+                telefono: campos.get("telefono").trim(),
+                vehiculo: campos.get("vehiculo").trim(),
+                correo: campos.get("correo").trim(),
+                contrasena: campos.get("contrasena")
+            };
+
+            boton.disabled = true;
+            mensaje("mensaje-nuevo-repartidor", "Creando repartidor…");
+
+            try {
+                await api("/api/repartidores", actual, json("POST", datos));
+                if (sesion !== actual) return;
+
+                nuevoRepartidor.reset();
+                mensaje("mensaje-nuevo-repartidor",
+                    `${datos.nombre} ya puede iniciar sesión como repartidor.`);
+
+                if (vistaActual?.id === "asignaciones") {
+                    abrirVista("asignaciones", false);
+                }
+            } catch (error) {
+                if (sesion !== actual) return;
+
+                let texto = errorPara(error, "No se pudo confirmar el alta del repartidor");
+                if (error.status === 409) texto = "Ese correo ya está registrado.";
+                if (error.status === 400) texto = "Revisa los datos. Todos los campos son obligatorios.";
+                mensaje("mensaje-nuevo-repartidor", texto, "error");
+            } finally {
+                if (sesion === actual) boton.disabled = false;
+            }
+        });
+
         asignarPedido.addEventListener("submit", async evento => {
             evento.preventDefault();
             const actual = sesion;
@@ -1565,6 +1638,8 @@
             nuevoPedido.reset();
             nuevoPedido.querySelector("button").disabled = false;
             asignarPedido.hidden = true;
+            nuevoRepartidor.reset();
+            nuevoRepartidor.querySelector("button").disabled = false;
             asignarPedido.querySelector("button").disabled = false;
             elemento("descargar-pdf").disabled = false;
             elemento("tabla-cliente").hidden = true;
@@ -1577,6 +1652,7 @@
 
             for (const id of ["confirmacion-pedido", "mensaje-cliente", "mensaje-creacion",
                 "mensaje-admin", "mensaje-asignacion", "mensaje-tabla-evidencias",
+                "mensaje-nuevo-repartidor",
                 "mensaje-pdf", "mensaje-reparto"]) {
                 mensaje(id, "");
             }
